@@ -1,0 +1,836 @@
+{
+  "name": "Project: Invoice Follow-Up System",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "7ecc5ce2-d3bf-4587-80b7-6bf513a179db",
+      "name": "Daily Check (9 AM)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -880,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "19ODDNO-y0e4GpP1IoyEeQLvZD-p-MImLz6L_hC6E0Ww",
+          "mode": "list",
+          "cachedResultName": "Clients Invoicing Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19ODDNO-y0e4GpP1IoyEeQLvZD-p-MImLz6L_hC6E0Ww/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "options": {}
+      },
+      "id": "dca38995-b08f-41f0-b3ef-45a8bb493d68",
+      "name": "Read Invoices from Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -656,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "MwLEYqkPPCsvklfB",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const status = (item.json['Status'] || '').trim();\n  const dueDateStr = (item.json['Due Date'] || '').trim();\n\n  // Skip paid invoices or missing data\n  if (status === 'Paid' || !dueDateStr || !item.json['Invoice ID']) {\n    continue;\n  }\n\n  const dueDate = new Date(dueDateStr);\n  if (isNaN(dueDate.getTime())) continue;\n\n  const today = new Date();\n  today.setHours(0, 0, 0, 0);\n  const diffMs = today - dueDate;\n  const daysOverdue = Math.floor(diffMs / (1000 * 60 * 60 * 24));\n\n  // Only include if actually overdue\n  if (daysOverdue > 0) {\n    results.push({\n      json: {\n        invoiceId: item.json['Invoice ID'],\n        clientName: item.json['Client Name'],\n        clientEmail: item.json['Client Email'],\n        amount: item.json['Amount'],\n        dueDate: item.json['Due Date'],\n        status: status,\n        notes: item.json['Notes'] || '',\n        daysOverdue: daysOverdue,\n        rowIndex: item.json['row_number'] || null\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "578147c9-29ea-4cb8-8e5c-83c6f304ba4d",
+      "name": "Filter Overdue & Calculate Days",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -432,
+        192
+      ],
+      "alwaysOutputData": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.daysOverdue }}",
+                    "rightValue": 7,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    },
+                    "id": "f817d53c-c75c-40f7-a8ed-d675365c5f25"
+                  },
+                  {
+                    "leftValue": "={{ $json.daysOverdue }}",
+                    "rightValue": 14,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    },
+                    "id": "30c8f549-a242-4dfe-ab65-2e3ea693148f"
+                  },
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "Level 1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notContains"
+                    },
+                    "id": "81ff0d7f-b313-4cfd-83ee-3953baaac1ed"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "First Reminder"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.daysOverdue }}",
+                    "rightValue": 14,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    },
+                    "id": "b5e5a809-1b3a-44bb-8bd9-044dd1253f78"
+                  },
+                  {
+                    "leftValue": "={{ $json.daysOverdue }}",
+                    "rightValue": 30,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    },
+                    "id": "684d028d-9d8e-4685-9457-6c4e3fd3b068"
+                  },
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "Level 2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notContains"
+                    },
+                    "id": "74b5485a-0d50-4f63-8a11-a4e88504fe7c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Second Reminder"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.daysOverdue }}",
+                    "rightValue": 30,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    },
+                    "id": "1a614171-a478-4533-8605-8896cd87682b"
+                  },
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "Escalation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notContains"
+                    },
+                    "id": "87cfdef6-a04d-4404-894f-379ffd59a5ec"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Escalation"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "f9fcac85-0451-44fe-8a0b-d71743a6d9c3",
+      "name": "Route by Overdue Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -208,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.clientEmail }}",
+        "subject": "=Friendly Reminder: Invoice {{ $json.invoiceId }} Payment Due",
+        "emailType": "text",
+        "message": "=Hi {{ $json.clientName }},\n\nI hope this message finds you well! This is a friendly reminder that Invoice {{ $json.invoiceId }} for ${{ $json.amount }} was due on {{ $json.dueDate }} and is now {{ $json.daysOverdue }} days past due.\n\nInvoice Details:\n- Invoice ID: {{ $json.invoiceId }}\n- Amount Due: ${{ $json.amount }}\n- Original Due Date: {{ $json.dueDate }}\n\nIf payment has already been sent, please disregard this message. Otherwise, I would greatly appreciate your attention to this at your earliest convenience.\n\n{{ $('Read Invoices from Google Sheets').item.json['Payment Link'] }}\n\nThank you for your continued business!\n\nBest regards,\n[Your Name]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "394700de-f951-479e-acd7-e6bb44934bc8",
+      "name": "Send First Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "20fbcf9a-635f-4350-947d-a8b69121fcc1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DpVzFmyL6ltZ4L6U",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.clientEmail }}",
+        "subject": "=Second Notice: Invoice {{ $json.invoiceId }} is {{ $json.daysOverdue }} Days Overdue",
+        "emailType": "text",
+        "message": "=Hi {{ $json.clientName }},\n\nI'm writing to follow up on Invoice {{ $json.invoiceId }} for ${{ $json.amount }}, which is now {{ $json.daysOverdue }} days overdue.\n\nDespite a previous reminder, I have not yet received payment. I wanted to check if there are any issues with the invoice or if you need any additional information from my end.\n\nInvoice Details:\n- Invoice ID: {{ $json.invoiceId }}\n- Amount Due: ${{ $json.amount }}\n- Original Due Date: {{ $json.dueDate }}\n- Days Overdue: {{ $json.daysOverdue }}\n\nPlease let me know if you need an updated invoice, have questions, or would like to arrange a payment plan.\n\n{{ $('Read Invoices from Google Sheets').item.json['Payment Link'] }}\n\nI appreciate your prompt attention to this matter.\n\nBest regards,\n[Your Name]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "eb61f6a1-eaca-4295-8368-a67502392b9b",
+      "name": "Send Second Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        192
+      ],
+      "webhookId": "c91ba58b-d160-43db-96f2-fc9af9734e85",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DpVzFmyL6ltZ4L6U",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.clientEmail }}",
+        "subject": "=URGENT: Invoice {{ $json.invoiceId }} - Immediate Action Required",
+        "emailType": "text",
+        "message": "=Hi {{ $json.clientName }},\n\nThis is an urgent notice regarding Invoice {{ $json.invoiceId }} for ${{ $json.amount }}, which is now {{ $json.daysOverdue }} days overdue.\n\nDespite multiple previous reminders, I have not received payment or a response. This matter requires your immediate attention.\n\nInvoice Details:\n- Invoice ID: {{ $json.invoiceId }}\n- Amount Due: ${{ $json.amount }}\n- Original Due Date: {{ $json.dueDate }}\n- Days Overdue: {{ $json.daysOverdue }}\n\nPlease contact me within 5 business days to resolve this matter. Failure to respond may result in additional collection measures.\n\n{{ $('Read Invoices from Google Sheets').item.json['Payment Link'] }}\n\nI value our professional relationship and hope we can resolve this promptly.\n\nRegards,\n[Your Name]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b9a6dfd2-9adb-4977-bd6d-0f700e845081",
+      "name": "Send Escalation Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "072b9cbc-249c-4d7f-919e-cfd8f358c198",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DpVzFmyL6ltZ4L6U",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "=YOUR_EMAIL@example.com",
+        "subject": "=⚠️ ALERT: Invoice {{ $('Filter Overdue & Calculate Days').item.json.invoiceId }} is {{ $('Filter Overdue & Calculate Days').item.json.daysOverdue }} Days Overdue",
+        "message": "=<h2>⚠️ Overdue Invoice Alert</h2>\n<p>An invoice has reached 30+ days overdue and requires your attention.</p>\n<table border='1' cellpadding='8' cellspacing='0'>\n  <tr><th>Invoice ID</th><td>{{ $('Filter Overdue & Calculate Days').item.json.invoiceId }}</td></tr>\n  <tr><th>Client</th><td>{{ $('Filter Overdue & Calculate Days').item.json.clientName }}</td></tr>\n  <tr><th>Client Email</th><td>{{ $('Filter Overdue & Calculate Days').item.json.clientEmail }}</td></tr>\n  <tr><th>Amount Due</th><td>${{ $('Filter Overdue & Calculate Days').item.json.amount }}</td></tr>\n  <tr><th>Due Date</th><td>{{ $('Filter Overdue & Calculate Days').item.json.dueDate }}</td></tr>\n  <tr><th>Days Overdue</th><td><strong style='color:red'> {{ $('Filter Overdue & Calculate Days').item.json.daysOverdue }} days</strong></td></tr>\n</table>\n<p><strong>Action taken:</strong> Escalation email sent to client.</p>\n<p><strong>Recommended next step:</strong> Consider a phone call to follow up directly.</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cce7ee28-b5fb-4238-8e89-4d77ede09b67",
+      "name": "Alert Freelancer (30+ Days)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        512
+      ],
+      "webhookId": "c7bb9823-c141-4bb9-9a1b-d90fa0d00a22",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DpVzFmyL6ltZ4L6U",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM",
+          "mode": "list",
+          "cachedResultName": "Clients Invoicing Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice ID": "={{ $('Read Invoices from Google Sheets').item.json['Invoice ID'] }}",
+            "Status": "Followed Up - Level 1",
+            "Last Follow-Up Date": "={{ $now.toFormat('yyyy-MM-dd') }}",
+            "Notes": "First Follow Up Email Sent"
+          },
+          "matchingColumns": [
+            "Invoice ID"
+          ],
+          "schema": [
+            {
+              "id": "Invoice ID",
+              "displayName": "Invoice ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client Name",
+              "displayName": "Client Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Client Email",
+              "displayName": "Client Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Follow-Up Date",
+              "displayName": "Last Follow-Up Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "e365524b-0279-488a-8851-45768500d246",
+      "name": "Update Sheet - Level 1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "MwLEYqkPPCsvklfB",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM",
+          "mode": "list",
+          "cachedResultName": "Clients Invoicing Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice ID": "={{ $('Read Invoices from Google Sheets').item.json['Invoice ID'] }}",
+            "Status": "Followed Up - Level 2",
+            "Last Follow-Up Date": "={{ $now.toFormat('yyyy-MM-dd') }}",
+            "Notes": "Second Follow Up Email Sent"
+          },
+          "matchingColumns": [
+            "Invoice ID"
+          ],
+          "schema": [
+            {
+              "id": "Invoice ID",
+              "displayName": "Invoice ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client Name",
+              "displayName": "Client Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client Email",
+              "displayName": "Client Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Follow-Up Date",
+              "displayName": "Last Follow-Up Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Payment Link",
+              "displayName": "Payment Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "4b4dfbe0-ce6a-4b6a-98c5-841e6c3ea463",
+      "name": "Update Sheet - Level 2",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "MwLEYqkPPCsvklfB",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM",
+          "mode": "list",
+          "cachedResultName": "Clients Invoicing Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16fB6ua59K215wyDrNhmU_gYYFKsfMbHg9Xrnp2lUjuM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice ID": "={{ $('Read Invoices from Google Sheets').item.json['Invoice ID'] }}",
+            "Last Follow-Up Date": "={{ $now.toFormat('yyyy-MM-dd') }}",
+            "Status": "Escalation Required",
+            "Notes": "Contact your Client NOW!"
+          },
+          "matchingColumns": [
+            "Invoice ID"
+          ],
+          "schema": [
+            {
+              "id": "Invoice ID",
+              "displayName": "Invoice ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client Name",
+              "displayName": "Client Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client Email",
+              "displayName": "Client Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Last Follow-Up Date",
+              "displayName": "Last Follow-Up Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Payment Link",
+              "displayName": "Payment Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "69b538df-7884-419e-906f-902cfdc0523a",
+      "name": "Update Sheet - Escalation",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        400
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "MwLEYqkPPCsvklfB",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Check (9 AM)": {
+      "main": [
+        [
+          {
+            "node": "Read Invoices from Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Invoices from Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Filter Overdue & Calculate Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Overdue & Calculate Days": {
+      "main": [
+        [
+          {
+            "node": "Route by Overdue Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Overdue Tier": {
+      "main": [
+        [
+          {
+            "node": "Send First Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Second Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Escalation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send First Reminder": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet - Level 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Second Reminder": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet - Level 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Escalation Email": {
+      "main": [
+        [
+          {
+            "node": "Alert Freelancer (30+ Days)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Freelancer (30+ Days)": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet - Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "53285e62-b890-42a6-ab17-098afa958513",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c1af28f124f60998c2d95a606ebc06f31be0f2a26c0d4df2639d8a987bbf7a1"
+  },
+  "id": "VRDS07EOVbnxYCN7",
+  "tags": []
+}
